@@ -641,7 +641,7 @@ function resetVoiceNight(){
  const pastRoles=cycle().slice(0,Math.max(0,g.cursor+(g.rest?1:0)));g.done=[...new Set([...g.done,...pastRoles])];g.c.mode='quiet';g.rest=false;startQuiet();
 }
 function seatMenu(){
- pop('本局 · '+g.c.n+' 人',stack(note(keys.filter(r=>g.c.counts[r]).map(r=>roles[r][0]+' × '+g.c.counts[r]).join('　')),btn('board','查看座位表'),btn('log','公开记录'),btn('close','继续本局'),btn('quit','结束本局并回到大厅','linky warn')),'menu')
+ pop('本局 · '+g.c.n+' 人',stack(note(keys.filter(r=>g.c.counts[r]).map(r=>roles[r][0]+' × '+g.c.counts[r]).join('　')),btn('board','查看座位表'),btn('log','公开记录'),btn('close','继续本局'),'<button class="sub" data-m="park">保留进度，返回联机大厅</button>',btn('quit','结束本局并回到大厅','linky warn')),'menu')
 }
 function ask(t,s,a,b='确认'){pop(t,stack(note(s),row(btn('close','取消'),go(a,b))),'confirm')}
 function dispatch(cmd){
@@ -1557,7 +1557,7 @@ const MP=(()=>{
  const nameKey='mpname',btnM=(action,body,cl='sub',lock=false)=>'<button type="button" data-m="'+action+'" class="'+cl+'" '+(lock?'disabled':'')+'>'+body+'</button>';
  const gold=(a,s,d=false)=>btnM(a,s,'primary mp-go',d);
  const iconbtn=(a,icon,label)=>btnM(a,ic(icon)+label,'mp-link');
- const pathURL=()=>location.origin+location.pathname;
+ const pathURL=()=>location.protocol==='file:'?'https://sut-01.github.io/werewolf/':location.origin+location.pathname;
  const url=()=>pathURL()+'#room='+v.code;
  const summary=()=>'<div class="mp-badges">'+[['wolf',3],['vill',3],['seer',1],['witch',1],['hunter',1]].map(([k,n])=>'<div>'+img(k)+'<span>'+roles[k][0]+' <b>×'+n+'</b></span></div>').join('')+'</div>';
  const info=()=>'<p class="mp-fine">3 狼 · 3 民 · 预言家 · 女巫 · 猎人</p>';
@@ -1571,7 +1571,7 @@ const MP=(()=>{
   const quick=resume?'<div class="mp-recover">'+btnM('resume','继续房间 '+resume.code+' · '+(resume.host?'房主':'玩家'),'sub')+btnM('forget','放弃重连','mp-link')+'</div>':'';
   return hero()+panel('<div class="between"><h2 class="sectiontitle">'+ic('people')+'九人联机</h2><span class="mp-chip">每人一部手机</span></div>'+quick+summary()+
    '<div class="mp-doors">'+gold('host',ic('crown')+'创建房间')+btnM('join',ic('people')+'加入房间','sub mp-join')+'</div><div class="mp-tips">'+ic('moon')+'夜间全员同时操作，只有房主播放口令</div>','mp-main')+
-   btnM('solo','<span>'+ic('cards')+'单机面杀</span><span>6–12 人 · 语音或静音传机 '+ic('more')+'</span>','mp-solo')+'</div>';
+   btnM('solo','<span>'+ic('cards')+(loadLocal('live',null)?'继续单机对局':'单机面杀')+'</span><span>6–12 人 · 语音或静音传机 '+ic('more')+'</span>','mp-solo')+'</div>';
  }
  function form(join,seed=''){
   return hero()+panel(
@@ -1707,7 +1707,16 @@ const MP=(()=>{
      if(cached&&cached.code===conf.code)start(cached);
      else start({name:conf.name,host:conf.host,code:conf.host?WWRoom.id():conf.code});return;
    }
-   case 'solo':closeM();stopVoice();page='solo';render();return;
+   case 'solo':
+    closeM();stopVoice();hidePrivate();page='solo';g=loadLocal('live',null);
+    if(g?.phase==='night'){paused=true;tickUntil=0}
+    if(g?.phase==='leave')g.pick=[];
+    if(g&&g.phase!=='end')keepScreen();
+    render();return;
+   case 'park':
+    if(g&&page==='solo'){
+     privacy();g=null;hidePrivate();homeM();
+    }return;
    case 'how':how();return;
    case 'studio':WWVoice.show();return;
    case 'vol':volume=!volume;writeLocal('mpvoice',volume);if(volume){WWVoice.unlock();speak('test')}else stopVoice();closeM();draw();return;
@@ -1759,7 +1768,8 @@ const MP=(()=>{
  window.addEventListener('pageshow',e=>{if(e.persisted)link?.sync()});
  window.addEventListener('hashchange',()=>{if(!link&&!g&&hash()){nav('join')}});
  function init(){
-  if(g){page='solo';render();return}
+  // Loading the online lobby must never overwrite a saved pass-and-play match.
+  g=null;
   if(hash()&&hash()!==resume?.code)nav('join');
   else if(resume)start(resume);
   else draw();

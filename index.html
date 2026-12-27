@@ -806,7 +806,7 @@ const WWEngine = (() => {
       }
       return ['cover',[0,...live]];
     }
-    if (g.phase === 'hunter' && g.gun === i && !picked) return ['shoot',[0,...live]];
+    if (g.phase === 'hunter' && !picked) return [g.gun===i?'shoot':'cover',[0,...live]];
     if (g.phase === 'vote' && active && !picked && (!g.pk || !g.candidates.includes(i))) {
       return ['vote',[0,...g.candidates]];
     }
@@ -1011,7 +1011,7 @@ const WWEngine = (() => {
         return n.second[i] ? '你标记了 '+n.second[i]+' 号。等待天亮。' : '本轮已结束，等待天亮。';
       case 'dawn': case 'result': return g.message;
       case 'hunter': return task==='shoot' ? '你可以开枪带走一名玩家，也可以放弃。确认后不可更改。' :
-        g.gun===i ? '选择已锁定，等待统一结算。' : '离场确认中，请等待统一结算。';
+        task==='cover' ? '猜猜谁最可能出局。这次选择只作掩护，不影响结算。' : '选择已锁定，等待统一结算。';
       case 'talk': return (g.pk?'PK · ':'')+g.speaker+' 号发言。';
       case 'vote': return out ? '你已出局，请等待公布票型。' :
         g.picks[i]!==null ? '已投票，等待公布票型。' : task ? '请选择放逐对象，确认后不可更改。' : 'PK 候选人不参与本轮投票。';
@@ -1061,7 +1061,8 @@ const WWRoom=(()=>{
     if(m.resume)return {error:'原座位已释放，请重新加入。'};
     seat=seats.find(n=>!r.p[n]);
     if(!seat)return {error:'九个座位都有人了。'};
-    r.p[seat]={key:m.key,name:clean(m.name)||seat+'号玩家',ready:false};
+    const name=clean(m.name);
+    r.p[seat]={key:m.key,name:name||seat+'号玩家',autoName:!name,ready:false};
     return {seat};
   }
   function snapshot(r,n,online,now){
@@ -1085,7 +1086,9 @@ const WWRoom=(()=>{
     }
     if(cmd==='ready'&&n!==1){r.p[n].ready=!!value;return {}}
     if(cmd==='move'&&n!==1&&seats.includes(value)&&!r.p[value]){
-      r.p[value]=r.p[n];r.p[n]=null;r.p[value].ready=false;return {moved:value};
+      r.p[value]=r.p[n];r.p[n]=null;r.p[value].ready=false;
+      if(r.p[value].autoName)r.p[value].name=value+'号玩家';
+      return {moved:value};
     }
     if(cmd==='release'&&n===1&&seats.includes(value)&&value!==1&&r.p[value]){
       r.p[value]=null;return {removed:value};
@@ -1406,7 +1409,8 @@ const WWPlay=(v,ui)=>{
  const action=()=>{
    const valid=ui.pick!=null&&options.includes(ui.pick)&&ui.pick!==picked;
    const label=valid?'确认 · '+lastVote(ui.pick):picked!=null?'已提交 · '+lastVote(picked):'确认选择';
-   return `<div class="ww-action">${[0,-1].filter(i=>options.includes(i)).map(i=>item(i,lastVote(i),'ww-alt',lastVote(i))).join('')}${button('commit',label,'ww-btn',!valid)}</div>`;
+   const extra=p==='night2'&&!options.includes(-1)?button('cover','遮挡','ww-alt'):'';
+   return `<div class="ww-action">${[0,-1].filter(i=>options.includes(i)).map(i=>item(i,lastVote(i),'ww-alt',lastVote(i))).join('')}${extra}${button('commit',label,'ww-btn',!valid)}</div>`;
  };
  if(p==='deal'){
    const done=confirmed.includes(seat),seen=!!ui.revealed;
@@ -1427,7 +1431,7 @@ const WWPlay=(v,ui)=>{
      const choice=v.wolfVotes?.[i];return `<span>${i}号选 ${choice==null?'…':choice===0?'空刀':choice+'号'}</span>`;
    }).join(''):'';
    const privateNote=picked!=null?'已提交，倒计时结束前可以改选':'选中后请点确认';
-   return shell(mark('moon','第 '+day+' 夜 · 第 '+(p==='night1'?'一':'二')+' 轮')+
+   return shell(mark('moon','第 '+day+' 夜 · 第'+(p==='night1'?'一':'二')+'轮')+
      heading(title,esc(info))+`<div class="ww-team">${team||privateNote}</div>`+grid(true)+
      (task?action():note('时间到后一起翻页')),'ww-dark');
  }
@@ -1444,9 +1448,9 @@ const WWPlay=(v,ui)=>{
      grid()+next(me?'结束我的发言':'结束当前发言'));
  }
  if(p==='vote'||p==='hunter'){
-   const voting=p==='vote',moving=task==='vote'||task==='shoot';
+   const voting=p==='vote',moving=task==='vote'||task==='shoot'||task==='cover';
    const lead=voting?(pk?'平票复投':'放逐投票'):'离场阶段';
-   const title=moving?(voting?'选择放逐对象':'选择开枪目标'):(voting?'等待投票结束':'请等待离场结算');
+   const title=moving?(voting?'选择放逐对象':task==='cover'?'预测出局人选':'选择开枪目标'):(voting?'等待投票结束':'请等待离场结算');
    return shell(section(lead)+heading(title,esc(info))+
      grid(moving)+(moving?action():note(voting?'投票结束后统一公布票型':'本阶段结束后自动继续'))+
      (moving?note('提交后不能更改，请先核对座号'):''));
@@ -1667,7 +1671,18 @@ const MP=(()=>{
     let changed=v?.seq!==next.seq||v?.match!==next.match;
     if(!v&&!o.host)clockDiff=at-Date.now();
     if(changed){ui.pick=null;ui.revealed=false;ui.busy=false;closeM();clearTimeout(ackTimer)}
-    v=next;page='room';draw(changed);
+    // Other players' confirmations must not replace a card or button under a finger.
+    let track=!changed&&next.phase==='deal'&&v.task===next.task&&app.querySelector('.ww-track');
+    let team=!changed&&next.task==='wolf'&&v.picked===next.picked&&app.querySelector('.ww-team');
+    v=next;page='room';
+    if(track){
+     Array.from(track.children).forEach((e,i)=>e.classList.toggle('ww-ok',v.confirmed.includes(i+1)));
+     if(!ui.revealed)app.querySelector('.ww-desc').textContent='已确认 '+v.confirmed.length+' / 9';
+    }else if(team){
+     const section=document.createElement('div');
+     section.innerHTML=WWPlay(v,ui);
+     team.replaceChildren(...section.querySelector('.ww-team').childNodes);
+    }else draw(changed);
     if(changed)voiced(v.phase);
    },
    offset(ms){if(tag===seq&&!disposed)clockDiff=ms},

@@ -343,12 +343,12 @@ const call=(s,extra='')=>`<div class="callout ${extra}">${s}</div>`;
 const sep='<div class="rule"></div>';
 const row=(...nodes)=>'<div class="pair">'+nodes.join('')+'</div>';
 const stack=(...nodes)=>'<div class="stack">'+nodes.join('')+'</div>';
-function top(play=false){
+function gameHeader(play=false){
  return `<div class="land ${play?'playland':''}"></div><header class="top"><div class="brand">${logo}月隐村</div><nav class="nav">${play?btn('menu',ic('tune')+'本局',''):btn('history',ic('clock')+'战绩','')}${btn('help',ic('book')+'玩法<span class="hide">说明</span>','')}${play?'':btn('voice',ic(cfg.mode==='voice'?'sound':'mute'),'round',false,'试听与切换法官模式')}</nav></header>`;
 }
 function lobby(){
  const c=cfg,rs=keys.filter(r=>c.counts[r]),summary=`<div class="summary"><span>${ic('shield')}${c.win==='side'?'屠边局':'屠城局'}</span><i></i><span>${ic('crown')}${c.chief?'有警长':'无警长'}</span><i></i><span>${ic('mic')}发言 ${c.talk} 秒</span></div>`;
- return top()+`<div class="wrap"><section class="intro"><div class="word"><h1>狼人杀</h1><div class="en"><i></i>WEREWOLF<i></i></div><p>线下面杀 · ${c.mode==='voice'?'语音法官':'静音传机'}</p></div></section><div class="panel lobby">
+ return gameHeader()+`<div class="wrap"><section class="intro"><div class="word"><h1>狼人杀</h1><div class="en"><i></i>WEREWOLF<i></i></div><p>线下面杀 · ${c.mode==='voice'?'语音法官':'静音传机'}</p></div></section><div class="panel lobby">
  <div class="numrow">${title('people','玩家人数')}<div class="seats">${all(7).map(n=>btn('num:'+ (n+5),`<b>${n+5}</b><span>人</span>`,n+5===c.n?'sel':'',false,(n+5)+'人')).join('')}</div></div>
  <div class="between rolehead">${title('cards','角色配置')}${btn('edit',ic('pen')+'调整角色','linky')}</div>
  <div class="cards ${rs.length>5?'six':''}" style="--cols:${rs.length}">${rs.map(r=>btn('role:'+r,img(r)+`<span class="quantity">×${c.counts[r]}</span><strong>${roles[r][0]}</strong>`,'card')).join('')}</div>
@@ -476,7 +476,7 @@ function render(keep=false){
  const y=window.scrollY;
  if(!g)app.innerHTML=lobby();
  else if(g.phase==='night')app.innerHTML=night();
- else app.innerHTML=top(true)+`<div class="game"><section class="panel play">${gameContent()}</section>${['deal','quiet','leave','end'].includes(g.phase)?'':'<div class="foot">'+btn('board',ic('people')+'座位表','')+btn('log',ic('clock')+'公开记录','')+'</div>'}</div>`;
+ else app.innerHTML=gameHeader(true)+`<div class="game"><section class="panel play">${gameContent()}</section>${['deal','quiet','leave','end'].includes(g.phase)?'':'<div class="foot">'+btn('board',ic('people')+'座位表','')+btn('log',ic('clock')+'公开记录','')+'</div>'}</div>`;
  if(!keep||y)window.scrollTo(0,keep?y:0)
 }
 
